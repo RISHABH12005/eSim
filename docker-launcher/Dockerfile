@@ -5,6 +5,7 @@
 # ============================================
 # Stage 1: Build dependencies
 # ============================================
+FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
 FROM ubuntu:22.04 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -13,19 +14,25 @@ ENV TZ=Asia/Kolkata
 # Install build tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential gcc g++ make cmake git \
-    python3 python3-pip python3-dev python3-venv \
+    python3 python3-pip python3-dev python3-venv ca-certificates \
     autoconf automake libtool pkg-config bison flex gettext wget \
     libgtk-3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 
-# Setup Python venv with dependencies
-# Note: setuptools<58 is needed for hdlparse which uses deprecated use_2to3
-RUN python3 -m venv /build/venv \
-    && /build/venv/bin/pip install --no-cache-dir "setuptools<58.0.0" wheel \
-    && /build/venv/bin/pip install --no-cache-dir \
-    matplotlib==3.7.5 numpy==1.24.4 scipy==1.10.1 \
-    pillow==10.4.0 hdlparse==1.0.4 watchdog==4.0.2
+# Keep KiCad's Ubuntu runtime unchanged, but give eSim/Pillow a separate
+# Python 3.11 environment. Keep absolute paths identical in both stages.
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_PYTHON_INSTALL_DIR=/opt/esim-python
+RUN uv python install 3.11.18 --no-bin \
+    && "$(uv python find --managed-python 3.11.18)" -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir setuptools==57.5.0 wheel==0.42.0 \
+    && /opt/venv/bin/python -m pip install --no-cache-dir --no-build-isolation --no-deps hdlparse==1.0.4 \
+    && /opt/venv/bin/python -m pip install --no-cache-dir --only-binary=:all: \
+        matplotlib==3.7.5 numpy==1.24.4 scipy==1.10.1 \
+        Pillow==13.0.0 watchdog==4.0.2 PyQt5==5.15.11 PyQt5-Qt5==5.15.19 \
+    && /opt/venv/bin/python -m pip uninstall --yes setuptools wheel \
+    && /opt/venv/bin/python -m pip check
 
 # Build GAW3 (analog waveform viewer) from source
 # gtkwave is digital only, gaw3 is what eSim actually uses
@@ -96,7 +103,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy built artifacts from builder stage
 COPY --from=builder /build/gaw3-install/usr/local /usr/local/
 # COPY --from=builder /build/esim ${ESIM_HOME}
-COPY --from=builder /build/venv /opt/venv
+COPY --from=builder /opt/esim-python /opt/esim-python
+COPY --from=builder /opt/venv /opt/venv
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \
@@ -136,7 +144,7 @@ RUN mv eSim-2.5 esim
 
 # eSim paths
 ENV ESIM_HOME=/home/${USERNAME}/esim
-ENV PYTHONPATH="${ESIM_HOME}/src:/opt/venv/lib/python3.10/site-packages"
+ENV PYTHONPATH="${ESIM_HOME}/src"
 
 RUN groupadd --gid ${USER_GID} ${USERNAME} \
     && useradd --uid ${USER_UID} --gid ${USER_GID} -m ${USERNAME} \
@@ -317,13 +325,17 @@ RUN mkdir -p /home/${USERNAME}/.config/fontconfig \
     && chown -R ${USERNAME}:${USERNAME} /home/${USERNAME}/.config/fontconfig
 
 # Startup script
-RUN printf '#!/bin/bash\nset -e\n\n# Ensure workspace exists\nmkdir -p /home/${USERNAME}/esim/eSim-Workspace\ncp -rn /home/${USERNAME}/esim/Examples/* /home/esim-user/eSim-Workspace/ 2>/dev/null || true\n\nif [ "$1" = "--vnc" ] || [ "$USE_VNC" = "1" ]; then\n    echo "Starting eSim in VNC mode"\n    vncserver -kill :1 2>/dev/null || true\n    export XDG_RUNTIME_DIR=/tmp/runtime-esim-user\n    mkdir -p $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR\n    vncserver :1 -geometry ${VNC_RESOLUTION:-1920x1080} -depth ${VNC_DEPTH:-24} -SecurityTypes None\n    sleep 3\n    websockify --web=/usr/share/novnc/ ${NOVNC_PORT:-6080} localhost:5901 &\n    echo "VNC ready at http://localhost:${NOVNC_PORT:-6080}/vnc.html"\n    export DISPLAY=:1\n    sleep 2\n    cd /home/${USERNAME}/esim/src/frontEnd\n    python3 Application.py\n    tail -f /dev/null\nelse\n    echo "Starting eSim in X11 mode"\n    cd /home/${USERNAME}/esim/src/frontEnd\n    exec python3 Application.py\nfi\n' \
+RUN printf '#!/bin/bash\nset -e\n\n# Ensure workspace exists\nmkdir -p /home/${USERNAME}/esim/eSim-Workspace\ncp -rn /home/${USERNAME}/esim/Examples/* /home/esim-user/eSim-Workspace/ 2>/dev/null || true\n\nif [ "$1" = "--vnc" ] || [ "$USE_VNC" = "1" ]; then\n    echo "Starting eSim in VNC mode"\n    vncserver -kill :1 2>/dev/null || true\n    export XDG_RUNTIME_DIR=/tmp/runtime-esim-user\n    mkdir -p $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR\n    vncserver :1 -geometry ${VNC_RESOLUTION:-1920x1080} -depth ${VNC_DEPTH:-24} -SecurityTypes None\n    sleep 3\n    websockify --web=/usr/share/novnc/ ${NOVNC_PORT:-6080} localhost:5901 &\n    echo "VNC ready at http://localhost:${NOVNC_PORT:-6080}/vnc.html"\n    export DISPLAY=:1\n    sleep 2\n    export PATH=/opt/venv/bin:$PATH\n    cd /home/${USERNAME}/esim/src/frontEnd\n    /opt/venv/bin/python Application.py\n    tail -f /dev/null\nelse\n    echo "Starting eSim in X11 mode"\n    export PATH=/opt/venv/bin:$PATH\n    cd /home/${USERNAME}/esim/src/frontEnd\n    exec /opt/venv/bin/python Application.py\nfi\n' \
     > /usr/local/bin/start-esim.sh \
     && chmod +x /usr/local/bin/start-esim.sh
 
 RUN chown -R ${USERNAME}:${USERNAME} /home/${USERNAME} \
     && chmod -R u+rwX /home/${USERNAME}
 USER ${USERNAME}
+
+# Exercise image rendering and the GUI bindings during the image build.
+RUN HOME=/home/${USERNAME} QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg /opt/venv/bin/python -c \
+    'import Application, io, sys; from PIL import Image; from PyQt5.QtWidgets import QApplication; from matplotlib.figure import Figure; assert sys.version_info[:2] == (3, 11); assert Image.__version__ == "13.0.0"; app = QApplication([]); fig = Figure(); fig.subplots().plot([0, 1]); out = io.BytesIO(); fig.savefig(out, format="png"); out.seek(0); im = Image.open(out); im.load(); assert im.width > 0'
 
 ENTRYPOINT ["/usr/local/bin/start-esim.sh"]
 CMD []
