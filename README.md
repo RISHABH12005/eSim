@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/fossee/esim/releases"><img src="https://img.shields.io/github/v/release/fossee/esim?color=blueviolet&style=for-the-badge&logo=github&logoColor=white" alt="Release"/></a>
   <a href="https://github.com/fossee/esim/blob/master/LICENSE"><img src="https://img.shields.io/github/license/fossee/esim?color=blue&style=for-the-badge&logo=gnu&logoColor=white" alt="License"/></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-v3.6+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/></a>
   <a href="https://doc.qt.io/qtforpython-6/"><img src="https://img.shields.io/badge/GUI-PyQt6-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="PyQt6"/></a>
 </p>
 
@@ -290,7 +290,7 @@ src/
 
 | Layer | Technology | Purpose |
 |:------|:-----------|:--------|
-| **Language** | ![Python](https://img.shields.io/badge/Python_3.6+-3776AB?style=flat-square&logo=python&logoColor=white) | Core application logic |
+| **Language** | ![Python](https://img.shields.io/badge/Python_3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white) | Core application logic |
 | **GUI Framework** | ![PyQt6](https://img.shields.io/badge/PyQt6-41CD52?style=flat-square&logo=qt&logoColor=white) | Desktop GUI (windows, dialogs, toolbars, docks) |
 | **Plotting** | ![matplotlib](https://img.shields.io/badge/matplotlib-11557c?style=flat-square&logo=plotly&logoColor=white) | Waveform visualization and data plotting |
 | **Numerics** | ![NumPy](https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white) ![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?style=flat-square&logo=scipy&logoColor=white) | Numerical computation and signal processing |
@@ -307,13 +307,15 @@ src/
 
 ### Key Python Dependencies
 
+The versions below describe the root `requirements.txt`, not every installer. Pillow 13 requires Python 3.11 or newer; check the other pinned packages separately when changing Python versions. The Flatpak build and the Windows installer use separate recipes with Python 3.12. Ubuntu native installations use distro-provided Python packages, so apply Ubuntu security updates for those packages.
+
 | Package | Version | Purpose |
 |:--------|:--------|:--------|
 | `PyQt6` | ≥ 6.5.0 | GUI framework |
 | `matplotlib` | 3.7.5 | Waveform plotting |
 | `numpy` | 1.24.4 | Numerical computation |
 | `scipy` | 1.10.1 | Scientific computing |
-| `pillow` | 12.2.0 | Image processing |
+| `pillow` | 13.0.0 | Image processing |
 | `hdlparse` | 1.0.4 | HDL file parsing |
 | `watchdog` | 4.0.2 | File system monitoring |
 | `pyparsing` | 3.1.4 | Parser building toolkit |
@@ -329,7 +331,7 @@ src/
 | **All Linux** (Fedora, Ubuntu, openSUSE, Arch, etc.) | Flatpak | ✅ Recommended |
 | **Ubuntu** 24.04 LTS / 25.04 / 26.04 LTS | Native Installer | ✅ Supported |
 | **Windows** 10 / 11 | Windows Installer | ✅ Supported |
-| **Docker** (any OS) | Docker Container | ✅ Supported |
+| **Docker** (any OS) | Docker Container | ⚠️ Separate runtime upgrade pending |
 
 ### 🐧 Linux — Flatpak (Recommended for all distributions)
 
@@ -402,7 +404,7 @@ esim
 
 Refer to the [Docker Launcher README](docker-launcher/README.md) for instructions on running eSim in a containerized environment.
 
-> **Note:** The Docker image now includes `libreadline-dev` to fix a build issue on recent Ubuntu base images.
+> **Security scope:** The Docker launcher uses an independent Python 3.10 environment with its own Pillow pin. Updating the root requirements or Flatpak manifest does not update that image. Use an up-to-date native installation instead until the Docker runtime is upgraded and a new image is verified.
 
 ### 📦 Build from Source (Flatpak)
 
