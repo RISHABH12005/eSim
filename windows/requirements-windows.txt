@@ -14,6 +14,7 @@
 PyQt6>=6.6
 PyQt6-QScintilla>=2.14
 matplotlib>=3.8
+Pillow>=13.0.0
 numpy>=1.26
 psutil>=5.9
 watchdog>=3.0
